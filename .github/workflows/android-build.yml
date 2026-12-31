@@ -1,0 +1,58 @@
+name: Build Android Debug APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-debug-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify zero Kotlin files and zero INTERNET permission
+        run: |
+          if find android lib -name "*.kt" -o -name "*.kts" 2>/dev/null | grep -q .; then
+            echo "Kotlin files are not allowed in this project."
+            exit 1
+          fi
+          if grep -q "android.permission.INTERNET" android/app/src/main/AndroidManifest.xml 2>/dev/null; then
+            echo "INTERNET permission must not be present in offline build."
+            exit 1
+          fi
+
+      - name: Set up Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Set up Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Verify Flutter environment
+        run: flutter --version
+
+      - name: Install Flutter packages
+        run: flutter pub get
+
+      - name: Run Flutter analyzer
+        run: flutter analyze --no-fatal-infos
+
+      - name: Build Debug APK
+        run: flutter build apk --debug --no-tree-shake-icons
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: audio-cutter-debug-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 14

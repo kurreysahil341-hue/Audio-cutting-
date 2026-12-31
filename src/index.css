@@ -1,0 +1,99 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Devanagari", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --color-lavender-50: #F8F5FC;
+  --color-lavender-100: #EFE8FA;
+  --color-lavender-200: #E1D3F6;
+  --color-lavender-300: #C8B0EE;
+  --color-lavender-400: #A884E2;
+  --color-lavender-500: #8B5FD6;
+  --color-lavender-600: #7244BE;
+  --color-lavender-700: #5B339B;
+
+  --color-blush-50: #FDF4F8;
+  --color-blush-100: #FCE7F1;
+  --color-blush-200: #F9CFE3;
+  --color-blush-300: #F4A9CC;
+  --color-blush-400: #EC7DB2;
+  --color-blush-500: #E05697;
+  --color-blush-600: #C43B7B;
+
+  --color-plum-950: #13101A;
+  --color-plum-900: #1C1627;
+  --color-plum-850: #241D32;
+  --color-plum-800: #2E2540;
+  --color-plum-700: #3E3256;
+  --color-plum-200: #D8CEEA;
+  --color-plum-100: #F4EFFB;
+}
+
+:root {
+  color-scheme: light;
+}
+
+.dark {
+  color-scheme: dark;
+}
+
+html,
+body {
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Soft pastel scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(139, 95, 214, 0.28);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(139, 95, 214, 0.45);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(200, 176, 238, 0.22);
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: max(0px, env(safe-area-inset-top));
+}
+
+@keyframes gentle-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-screen-in {
+  animation: gentle-pop 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-screen-in {
+    animation: none;
+  }
+}

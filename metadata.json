@@ -1,0 +1,6 @@
+{
+  "name": "Audio Cutter",
+  "description": "Simple and modern Audio Cutter and Ringtone Maker interface for cutting, joining clips, and setting ringtones in Hindi and English.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
