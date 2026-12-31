@@ -1,5 +1,5 @@
 name: audio_cutter
-description: Offline Audio Cutter & Ringtone Maker (Phase 2-6: Permissions, Real Audio Loading, Trimming, My Cuts, Joining).
+description: "Offline Audio Cutter & Ringtone Maker (Phase 2-6: Permissions, Real Audio Loading, Trimming, My Cuts, Joining)."
 publish_to: "none"
 version: 1.0.0+1
 
