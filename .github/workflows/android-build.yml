@@ -52,6 +52,7 @@ jobs:
             cp -f android/app/src/main/AndroidManifest.xml /tmp/ac_custom/AndroidManifest.xml 2>/dev/null || true
             cp -f android/app/build.gradle /tmp/ac_custom/build.gradle 2>/dev/null || true
             cp -rf android/app/src/main/java/com/sahilkurrey/audiocutter/. /tmp/ac_custom/java/ 2>/dev/null || true
+            cp -f test/widget_test.dart /tmp/ac_custom/widget_test.dart 2>/dev/null || true
 
             rm -rf android
             flutter create --platforms=android --org com.sahilkurrey --android-language java .
@@ -71,53 +72,52 @@ jobs:
               cp -rf /tmp/ac_custom/java/. android/app/src/main/java/com/sahilkurrey/audiocutter/
             fi
 
-            # Apply package name, Java 17, minSdk 24, compileSdk 35 cleanly to Groovy or KTS Gradle file
+            # Restore custom widget_test.dart if it existed
+            if [ -f /tmp/ac_custom/widget_test.dart ]; then
+              mkdir -p test
+              cp -f /tmp/ac_custom/widget_test.dart test/widget_test.dart
+            fi
+
+            # Apply package name, Java 17, minSdk 24 cleanly (keep flutter.compileSdkVersion / targetSdkVersion)
             if [ -f android/app/build.gradle ] && [ -f /tmp/ac_custom/build.gradle ]; then
               cp -f /tmp/ac_custom/build.gradle android/app/build.gradle
             elif [ -f android/app/build.gradle.kts ]; then
               sed -i 's/com\.sahilkurrey\.audio_cutter/com.sahilkurrey.audiocutter/g' android/app/build.gradle.kts
               sed -i 's/minSdk = .*/minSdk = 24/' android/app/build.gradle.kts
-              sed -i 's/compileSdk = .*/compileSdk = 35/' android/app/build.gradle.kts
-              sed -i 's/targetSdk = .*/targetSdk = 35/' android/app/build.gradle.kts
               sed -i 's/VERSION_11/VERSION_17/g' android/app/build.gradle.kts
               sed -i 's/VERSION_1_8/VERSION_17/g' android/app/build.gradle.kts
+              sed -i 's/jvmTarget = "11"/jvmTarget = "17"/g' android/app/build.gradle.kts
+              sed -i 's/jvmTarget = "1\.8"/jvmTarget = "17"/g' android/app/build.gradle.kts
             fi
 
             rm -rf /tmp/ac_custom
           fi
 
-          # Ensure AGP 8+ namespace fallback for older plugins (e.g., on_audio_query_android)
-          if [ -f android/build.gradle ] && ! grep -q "namespace == null" android/build.gradle; then
-            cat >> android/build.gradle << 'EOF'
+          # Prevent JVM-target mismatch failures across older third-party Android plugins
+          touch android/gradle.properties
+          if ! grep -q "kotlin.jvm.target.validation.mode" android/gradle.properties; then
+            echo "kotlin.jvm.target.validation.mode=IGNORE" >> android/gradle.properties
+          fi
 
-          subprojects {
-              afterEvaluate { project ->
-                  if (project.hasProperty('android')) {
-                      project.android {
-                          if (namespace == null) {
-                              namespace project.group
-                          }
-                      }
-                  }
-              }
-          }
-          EOF
-          elif [ -f android/build.gradle.kts ] && ! grep -q "on_audio_query" android/build.gradle.kts; then
-            cat >> android/build.gradle.kts << 'EOF'
+          # Ensure widget_test.dart uses package:flutter/material.dart and AudioCutterApp
+          if [ -f test/widget_test.dart ] && (grep -q "material_ui" test/widget_test.dart || grep -q "MyApp" test/widget_test.dart); then
+            cat > test/widget_test.dart << 'EOF'
+          import 'package:flutter/material.dart';
+          import 'package:flutter_test/flutter_test.dart';
 
-          subprojects {
-              afterEvaluate {
-                  if (project.name == "on_audio_query_android") {
-                      val androidExt = project.extensions.findByName("android")
-                      if (androidExt != null) {
-                          val getNs = androidExt.javaClass.methods.firstOrNull { it.name == "getNamespace" }
-                          val setNs = androidExt.javaClass.methods.firstOrNull { it.name == "setNamespace" && it.parameterCount == 1 }
-                          if (getNs?.invoke(androidExt) == null) {
-                              setNs?.invoke(androidExt, "com.lucasjosino.on_audio_query")
-                          }
-                      }
-                  }
-              }
+          import 'package:audio_cutter/main.dart';
+
+          void main() {
+            testWidgets('AudioCutterApp renders home header and navigation controls',
+                (WidgetTester tester) async {
+              await tester.pumpWidget(const AudioCutterApp());
+
+              expect(find.text('ऐप निर्माता: साहिल कुर्रे'), findsOneWidget);
+              expect(find.text('Audio Cutter'), findsOneWidget);
+              expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
+              expect(find.text('परमिशन और ऑडियो लोड करें'), findsOneWidget);
+              expect(find.text('ऑडियो चुनें'), findsOneWidget);
+            });
           }
           EOF
           fi
@@ -138,9 +138,54 @@ jobs:
         working-directory: ${{ steps.find_root.outputs.dir }}
         run: flutter pub get
 
+      - name: Patch third-party plugin AGP 8+ compatibility (on_audio_query_android)
+        working-directory: ${{ steps.find_root.outputs.dir }}
+        run: |
+          python3 - << 'PY'
+          import glob, os, re
+
+          pub_cache = os.environ.get("PUB_CACHE", os.path.expanduser("~/.pub-cache"))
+          pattern = os.path.join(pub_cache, "hosted", "pub.dev", "on_audio_query_android-*", "android")
+          dirs = sorted(glob.glob(pattern))
+          if not dirs:
+              print("No on_audio_query_android package directory found in pub cache.")
+          for d in dirs:
+              gradle_path = os.path.join(d, "build.gradle")
+              if os.path.isfile(gradle_path):
+                  with open(gradle_path, "r", encoding="utf-8") as f:
+                      content = f.read()
+                  updated = content
+                  if "namespace " not in updated and "namespace=" not in updated:
+                      updated = re.sub(
+                          r"(android\s*\{)",
+                          r'\1\n    namespace "com.lucasjosino.on_audio_query"',
+                          updated,
+                          count=1,
+                      )
+                  updated = re.sub(r"compileSdkVersion\s+3[0-4]\b", "compileSdkVersion 35", updated)
+                  updated = re.sub(r"compileSdk\s*=?\s*3[0-4]\b", "compileSdk 35", updated)
+                  if updated != content:
+                      with open(gradle_path, "w", encoding="utf-8") as f:
+                          f.write(updated)
+                      print(f"Patched {gradle_path}")
+              manifest_path = os.path.join(d, "src", "main", "AndroidManifest.xml")
+              if os.path.isfile(manifest_path):
+                  with open(manifest_path, "r", encoding="utf-8") as f:
+                      mcontent = f.read()
+                  mupdated = re.sub(r'\s*package="com\.lucasjosino\.on_audio_query"', "", mcontent)
+                  if mupdated != mcontent:
+                      with open(manifest_path, "w", encoding="utf-8") as f:
+                          f.write(mupdated)
+                      print(f"Patched {manifest_path}")
+          PY
+
       - name: Run Flutter analyzer
         working-directory: ${{ steps.find_root.outputs.dir }}
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Run Flutter widget tests
+        working-directory: ${{ steps.find_root.outputs.dir }}
+        run: flutter test
 
       - name: Build Debug APK
         working-directory: ${{ steps.find_root.outputs.dir }}

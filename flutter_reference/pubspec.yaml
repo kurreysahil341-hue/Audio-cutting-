@@ -4,7 +4,7 @@ publish_to: "none"
 version: 1.0.0+1
 
 environment:
-  sdk: ">=3.3.0 <4.0.0"
+  sdk: ">=3.4.0 <4.0.0"
 
 dependencies:
   flutter:
@@ -14,7 +14,7 @@ dependencies:
   # Read real audio files (MP3, WAV, M4A) offline from device MediaStore
   on_audio_query: ^2.9.0
   # Check Android SDK version cleanly for permission branching
-  device_info_plus: ^10.1.2
+  device_info_plus: ^11.2.2
   # Real offline local audio playback preview (play / pause / stop)
   just_audio: ^0.9.40
   # Offline audio trimming & clip concatenation (maintained fork, no server/internet)
