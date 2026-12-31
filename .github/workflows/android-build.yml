@@ -19,8 +19,10 @@ jobs:
         run: |
           if [ -f "pubspec.yaml" ]; then
             echo "dir=." >> "$GITHUB_OUTPUT"
+            echo "Found pubspec.yaml in repo root (.)"
           elif [ -f "flutter_reference/pubspec.yaml" ]; then
             echo "dir=flutter_reference" >> "$GITHUB_OUTPUT"
+            echo "Found pubspec.yaml in flutter_reference/"
           else
             echo "ERROR: Could not find pubspec.yaml in repo root or flutter_reference/"
             exit 1
@@ -41,7 +43,7 @@ jobs:
       - name: Verify Flutter environment
         run: flutter --version
 
-      - name: Ensure Android Gradle scaffold (Pure Java)
+      - name: Ensure Android Gradle scaffold (Pure Java + AGP 8 compatibility)
         working-directory: ${{ steps.find_root.outputs.dir }}
         run: |
           if [ ! -f "android/gradlew" ]; then
@@ -54,7 +56,7 @@ jobs:
             rm -rf android
             flutter create --platforms=android --org com.sahilkurrey --android-language java .
 
-            # Remove any Kotlin or duplicate generated package directories
+            # Remove any Kotlin source directory or duplicate generated package folder
             rm -rf android/app/src/main/kotlin
             rm -rf android/app/src/main/java/com/sahilkurrey/audio_cutter
 
@@ -69,19 +71,55 @@ jobs:
               cp -rf /tmp/ac_custom/java/. android/app/src/main/java/com/sahilkurrey/audiocutter/
             fi
 
-            # Apply package name, Java 17, minSdk 24, compileSdk 34 cleanly to Groovy or KTS Gradle file
+            # Apply package name, Java 17, minSdk 24, compileSdk 35 cleanly to Groovy or KTS Gradle file
             if [ -f android/app/build.gradle ] && [ -f /tmp/ac_custom/build.gradle ]; then
               cp -f /tmp/ac_custom/build.gradle android/app/build.gradle
             elif [ -f android/app/build.gradle.kts ]; then
               sed -i 's/com\.sahilkurrey\.audio_cutter/com.sahilkurrey.audiocutter/g' android/app/build.gradle.kts
               sed -i 's/minSdk = .*/minSdk = 24/' android/app/build.gradle.kts
-              sed -i 's/compileSdk = .*/compileSdk = 34/' android/app/build.gradle.kts
-              sed -i 's/targetSdk = .*/targetSdk = 34/' android/app/build.gradle.kts
+              sed -i 's/compileSdk = .*/compileSdk = 35/' android/app/build.gradle.kts
+              sed -i 's/targetSdk = .*/targetSdk = 35/' android/app/build.gradle.kts
               sed -i 's/VERSION_11/VERSION_17/g' android/app/build.gradle.kts
               sed -i 's/VERSION_1_8/VERSION_17/g' android/app/build.gradle.kts
             fi
 
             rm -rf /tmp/ac_custom
+          fi
+
+          # Ensure AGP 8+ namespace fallback for older plugins (e.g., on_audio_query_android)
+          if [ -f android/build.gradle ] && ! grep -q "namespace == null" android/build.gradle; then
+            cat >> android/build.gradle << 'EOF'
+
+          subprojects {
+              afterEvaluate { project ->
+                  if (project.hasProperty('android')) {
+                      project.android {
+                          if (namespace == null) {
+                              namespace project.group
+                          }
+                      }
+                  }
+              }
+          }
+          EOF
+          elif [ -f android/build.gradle.kts ] && ! grep -q "on_audio_query" android/build.gradle.kts; then
+            cat >> android/build.gradle.kts << 'EOF'
+
+          subprojects {
+              afterEvaluate {
+                  if (project.name == "on_audio_query_android") {
+                      val androidExt = project.extensions.findByName("android")
+                      if (androidExt != null) {
+                          val getNs = androidExt.javaClass.methods.firstOrNull { it.name == "getNamespace" }
+                          val setNs = androidExt.javaClass.methods.firstOrNull { it.name == "setNamespace" && it.parameterCount == 1 }
+                          if (getNs?.invoke(androidExt) == null) {
+                              setNs?.invoke(androidExt, "com.lucasjosino.on_audio_query")
+                          }
+                      }
+                  }
+              }
+          }
+          EOF
           fi
 
       - name: Verify zero Kotlin source files and zero INTERNET permission

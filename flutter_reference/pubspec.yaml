@@ -17,8 +17,8 @@ dependencies:
   device_info_plus: ^10.1.2
   # Real offline local audio playback preview (play / pause / stop)
   just_audio: ^0.9.40
-  # Offline audio trimming & clip concatenation (no server, no internet)
-  ffmpeg_kit_flutter_audio: ^6.0.3
+  # Offline audio trimming & clip concatenation (maintained fork, no server/internet)
+  ffmpeg_kit_flutter_new_audio: ^4.0.2
   # Resolve dedicated offline save directory (Music/AudioCutter/MyCuts)
   path_provider: ^2.1.4
   # Persist language, theme, save path, and My Cuts metadata offline

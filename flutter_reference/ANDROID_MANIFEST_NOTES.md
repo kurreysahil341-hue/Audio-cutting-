@@ -41,6 +41,6 @@ Channel name: `com.sahilkurrey.audiocutter/ringtone`
 | `setContactRingtone` | `filePath`, `title`, `contactLookupUri` | Copies safely into `MediaStore` and updates `ContactsContract.Contacts.CUSTOM_RINGTONE` |
 
 ## Packaging Checklist (Phase 8)
-- `android/app/build.gradle`: set `minSdkVersion 24` (required by `ffmpeg_kit_flutter_audio`) and `compileSdkVersion 34`.
+- `android/app/build.gradle`: set `minSdkVersion 24` (required by `ffmpeg_kit_flutter_new_audio`) and `compileSdkVersion 35`.
 - Place `MainActivity.java` and `RingtoneBridge.java` inside `android/app/src/main/java/com/sahilkurrey/audiocutter/`.
 - Run `.github/workflows/android-build.yml` via GitHub Actions to generate `app-debug.apk` cleanly in the cloud with no local PC required.

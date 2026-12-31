@@ -1,9 +1,10 @@
 # Native Dependencies Notes (Phase 4, 5 & 6 — Java Only, No Kotlin)
 
-## 1. `ffmpeg_kit_flutter_audio`
+## 1. `ffmpeg_kit_flutter_new_audio`
+- Maintained fork of the retired `ffmpeg_kit_flutter_audio` package (resolves Maven Central 404 errors on modern CI builds).
 - Provides **100% offline** MP3, WAV, and M4A trimming and merging inside the Android app.
 - No internet access, no backend server, no Firebase, no AI API.
-- Requires Android `minSdkVersion 24` in `android/app/build.gradle`.
+- Requires Android `minSdkVersion 24` and `compileSdkVersion 35` in `android/app/build.gradle`.
 - Original source audio files are opened **read-only** (`-i sourcePath`) and never overwritten or deleted.
 - Outputs are written exclusively to `Music/AudioCutter/MyCuts/` using safe timestamped names:
   - Cut clip: `Clip_YYYYMMDD_HHMMSS.mp3` (or matching `.wav`/`.m4a`)
