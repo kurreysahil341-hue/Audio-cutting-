@@ -31,6 +31,7 @@ class AudioProcessingService {
     required Duration end,
     required Duration totalDuration,
     String outputExtension = 'mp3',
+    String locationId = 'music',
   }) async {
     if (start.isNegative || end > totalDuration || end <= start) {
       throw const AudioProcessException(
@@ -55,7 +56,9 @@ class AudioProcessingService {
       );
     }
 
-    final outputDir = await _storagePathService.getMyCutsDirectory();
+    final outputDir = await _storagePathService.getMyCutsDirectory(
+      locationId: locationId,
+    );
     var outputName = _timestampedFileName('Clip', outputExtension);
     var outputPath = p.join(outputDir.path, outputName);
 
@@ -108,6 +111,7 @@ class AudioProcessingService {
   Future<File> joinClips({
     required List<String> clipPaths,
     String? customBaseName,
+    String locationId = 'music',
   }) async {
     if (clipPaths.length < 2) {
       throw const AudioProcessException(
@@ -116,7 +120,9 @@ class AudioProcessingService {
       );
     }
 
-    final outputDir = await _storagePathService.getMyCutsDirectory();
+    final outputDir = await _storagePathService.getMyCutsDirectory(
+      locationId: locationId,
+    );
     final safeBase = (customBaseName ?? '').trim().isNotEmpty
         ? customBaseName!.trim().replaceAll(RegExp(r'[^\w\-]'), '_')
         : 'Joined_${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}';

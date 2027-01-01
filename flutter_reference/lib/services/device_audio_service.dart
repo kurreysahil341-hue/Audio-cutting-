@@ -32,33 +32,37 @@ class DeviceAudioService {
   /// Queries real MP3, WAV, and M4A files from device storage (read-only).
   /// Never modifies or deletes any original audio file.
   Future<List<DeviceAudioTrack>> loadSupportedAudioFiles() async {
-    final songs = await _audioQuery.querySongs(
-      sortType: SongSortType.DATE_ADDED,
-      orderType: OrderType.DESC_OR_GREATER,
-      uriType: UriType.EXTERNAL,
-      ignoreCase: true,
-    );
+    try {
+      final songs = await _audioQuery.querySongs(
+        sortType: SongSortType.DATE_ADDED,
+        orderType: OrderType.DESC_OR_GREATER,
+        uriType: UriType.EXTERNAL,
+        ignoreCase: true,
+      );
 
-    final results = <DeviceAudioTrack>[];
-    for (final song in songs) {
-      final ext = song.fileExtension.toLowerCase();
-      final duration = song.duration ?? 0;
-      if (!_supportedExtensions.contains(ext) || duration <= 0) {
-        continue;
+      final results = <DeviceAudioTrack>[];
+      for (final song in songs) {
+        final ext = song.fileExtension.toLowerCase();
+        final duration = song.duration ?? 0;
+        if (!_supportedExtensions.contains(ext) || duration <= 0) {
+          continue;
+        }
+
+        results.add(
+          DeviceAudioTrack(
+            id: song.id,
+            title: song.title.isNotEmpty ? song.title : song.displayNameWOExt,
+            filePath: song.data,
+            format: ext.toUpperCase(),
+            durationMs: duration,
+            sizeBytes: song.size,
+          ),
+        );
       }
 
-      results.add(
-        DeviceAudioTrack(
-          id: song.id,
-          title: song.title.isNotEmpty ? song.title : song.displayNameWOExt,
-          filePath: song.data,
-          format: ext.toUpperCase(),
-          durationMs: duration,
-          sizeBytes: song.size,
-        ),
-      );
+      return results;
+    } catch (_) {
+      return [];
     }
-
-    return results;
   }
 }

@@ -1,15 +1,38 @@
 import 'package:flutter/material.dart';
-import '../../services/audio_preview_service.dart';
+import '../../i18n/app_strings.dart';
 import '../../services/my_cuts_repository.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/format_utils.dart';
+import '../../widgets/app_top_header.dart';
+import '../../widgets/audio_card.dart';
+import '../../widgets/dialogs.dart';
 
 class MyCutsScreen extends StatefulWidget {
   final bool isHindi;
+  final List<SavedCutClip> clips;
+  final bool isLoading;
+  final String? playingPath;
+  final VoidCallback onRefresh;
+  final ValueChanged<String> onTogglePlayPath;
+  final Future<void> Function(SavedCutClip clip, String newName) onRenameClip;
+  final Future<void> Function(SavedCutClip clip) onDeleteClip;
   final ValueChanged<List<SavedCutClip>> onSendToJoin;
+  final ValueChanged<SavedCutClip> onSetRingtone;
+  final VoidCallback onGoCutAudio;
 
   const MyCutsScreen({
     super.key,
     required this.isHindi,
+    required this.clips,
+    required this.isLoading,
+    required this.playingPath,
+    required this.onRefresh,
+    required this.onTogglePlayPath,
+    required this.onRenameClip,
+    required this.onDeleteClip,
     required this.onSendToJoin,
+    required this.onSetRingtone,
+    required this.onGoCutAudio,
   });
 
   @override
@@ -17,179 +40,311 @@ class MyCutsScreen extends StatefulWidget {
 }
 
 class _MyCutsScreenState extends State<MyCutsScreen> {
-  final MyCutsRepository _repo = MyCutsRepository();
-  final AudioPreviewService _preview = AudioPreviewService();
-
-  List<SavedCutClip> _clips = [];
   final Set<String> _selectedPaths = {};
-  String? _playingPath;
-  bool _loading = true;
 
   @override
-  void initState() {
-    super.initState();
-    _refresh();
+  void didUpdateWidget(covariant MyCutsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final valid = widget.clips.map((c) => c.filePath).toSet();
+    _selectedPaths.removeWhere((p) => !valid.contains(p));
   }
 
-  Future<void> _refresh() async {
-    setState(() => _loading = true);
-    final list = await _repo.loadSavedClips();
-    if (!mounted) return;
-    setState(() {
-      _clips = list;
-      _loading = false;
-    });
-  }
-
-  Future<void> _togglePlay(SavedCutClip clip) async {
-    final same = _playingPath == clip.filePath;
-    await _preview.togglePreview(clip.filePath);
-    if (!mounted) return;
-    setState(() => _playingPath = same ? null : clip.filePath);
-  }
-
-  Future<void> _confirmDelete(SavedCutClip clip) async {
-    final hi = widget.isHindi;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(hi ? 'क्लिप हटाएं?' : 'Delete clip?'),
-        content: Text(clip.name),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(hi ? 'रद्द करें' : 'Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(hi ? 'हटाएं' : 'Delete'),
-          ),
-        ],
-      ),
+  Future<void> _handleRename(SavedCutClip clip) async {
+    final s = AppStrings(widget.isHindi);
+    final newName = await showAppNameDialog(
+      context,
+      title: s.renameTitle,
+      initialValue: clip.name,
+      saveLabel: s.saveBtn,
+      cancelLabel: s.cancelBtn,
     );
-    if (confirmed == true) {
-      await _repo.deleteClip(clip);
-      _selectedPaths.remove(clip.filePath);
-      await _refresh();
-    }
+    if (newName == null || !mounted) return;
+    await widget.onRenameClip(clip, newName);
   }
 
-  @override
-  void dispose() {
-    _preview.dispose();
-    super.dispose();
+  Future<void> _handleDelete(SavedCutClip clip) async {
+    final s = AppStrings(widget.isHindi);
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: s.deleteConfirmTitle,
+      message: '${s.deleteConfirmMessage}\n\n${clip.name}',
+      confirmLabel: s.delete,
+      cancelLabel: s.cancelBtn,
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    _selectedPaths.remove(clip.filePath);
+    await widget.onDeleteClip(clip);
   }
 
   @override
   Widget build(BuildContext context) {
-    final hi = widget.isHindi;
+    final s = AppStrings(widget.isHindi);
+    final palette = AppPalette.of(context);
     final allSelected =
-        _clips.isNotEmpty && _selectedPaths.length == _clips.length;
+        widget.clips.isNotEmpty && _selectedPaths.length == widget.clips.length;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'ऐप निर्माता: साहिल कुर्रे',
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-            ),
-            Text(hi ? 'मेरे कट्स' : 'My Cuts'),
-          ],
+    return Column(
+      children: [
+        AppTopHeader(
+          title: s.myCutsTitle,
+          subtitle: '${widget.clips.length} ${s.clipsCount}',
+          showBack: false,
         ),
-        actions: [
-          if (_clips.isNotEmpty)
-            TextButton(
-              onPressed: () {
-                setState(() {
-                  if (allSelected) {
-                    _selectedPaths.clear();
-                  } else {
-                    _selectedPaths.addAll(_clips.map((c) => c.filePath));
-                  }
-                });
-              },
-              child: Text(
-                allSelected
-                    ? (hi ? 'चयन हटाएं' : 'Clear')
-                    : (hi ? 'सभी चुनें' : 'Select All'),
+
+        // Multi-select toolbar matching preview
+        if (widget.clips.isNotEmpty && !widget.isLoading)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      FilledButton.tonalIcon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: palette.navActiveBg,
+                          foregroundColor: palette.primaryInk,
+                          minimumSize: const Size(0, 38),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            if (allSelected) {
+                              _selectedPaths.clear();
+                            } else {
+                              _selectedPaths.addAll(
+                                widget.clips.map((c) => c.filePath),
+                              );
+                            }
+                          });
+                        },
+                        icon: Icon(
+                          allSelected
+                              ? Icons.check_box_outline_blank_rounded
+                              : Icons.check_box_rounded,
+                          size: 18,
+                        ),
+                        label: Text(
+                          allSelected ? s.clearSelection : s.selectAll,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                      if (_selectedPaths.isNotEmpty && !allSelected) ...[
+                        const SizedBox(width: 6),
+                        TextButton(
+                          onPressed: () =>
+                              setState(() => _selectedPaths.clear()),
+                          child: Text(
+                            s.clearSelection,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: palette.muted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  if (_selectedPaths.isNotEmpty)
+                    Text(
+                      '${_selectedPaths.length} ${s.hi ? 'चुने गए' : 'selected'}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: palette.primaryInk,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                ],
               ),
             ),
-        ],
-      ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _clips.isEmpty
-              ? Center(
-                  child: Text(
-                    hi ? 'अभी कोई सहेजी गई क्लिप नहीं है' : 'No saved cuts yet',
-                  ),
-                )
-              : ListView.separated(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: _clips.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) {
-                    final clip = _clips[index];
-                    final selected = _selectedPaths.contains(clip.filePath);
-                    final playing = _playingPath == clip.filePath;
-                    return Card(
-                      child: ListTile(
-                        leading: Checkbox(
-                          value: selected,
-                          onChanged: (_) {
-                            setState(() {
-                              if (selected) {
-                                _selectedPaths.remove(clip.filePath);
-                              } else {
-                                _selectedPaths.add(clip.filePath);
-                              }
-                            });
-                          },
-                        ),
-                        title: Text(clip.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                        subtitle: Text(clip.format),
-                        trailing: Row(
+          ),
+
+        Expanded(
+          child: widget.isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : widget.clips.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(28),
+                        child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            IconButton(
-                              onPressed: () => _togglePlay(clip),
-                              icon: Icon(
-                                playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                            Container(
+                              width: 68,
+                              height: 68,
+                              decoration: BoxDecoration(
+                                color: palette.iconBgPink,
+                                borderRadius: BorderRadius.circular(22),
+                              ),
+                              child: Icon(
+                                Icons.folder_open_rounded,
+                                size: 34,
+                                color: palette.secondaryInk,
                               ),
                             ),
-                            IconButton(
-                              onPressed: () => _confirmDelete(clip),
-                              icon: const Icon(Icons.delete_outline_rounded),
+                            const SizedBox(height: 16),
+                            Text(
+                              s.emptyCutsTitle,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: palette.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              s.emptyCutsDesc,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                color: palette.muted,
+                              ),
+                            ),
+                            const SizedBox(height: 18),
+                            FilledButton.icon(
+                              onPressed: widget.onGoCutAudio,
+                              icon: const Icon(Icons.content_cut_rounded),
+                              label: Text(s.startCuttingBtn),
                             ),
                           ],
                         ),
                       ),
-                    );
-                  },
+                    )
+                  : RefreshIndicator(
+                      onRefresh: () async => widget.onRefresh(),
+                      child: ListView.separated(
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          4,
+                          16,
+                          _selectedPaths.length >= 2 ? 172 : 108,
+                        ),
+                        itemCount: widget.clips.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final clip = widget.clips[index];
+                          final selected = _selectedPaths.contains(clip.filePath);
+                          return AudioCard(
+                            title: clip.name,
+                            metadata:
+                                '${clip.format} · ${formatBytes(clip.sizeBytes)}',
+                            isPinkAccent: index.isOdd,
+                            isPlaying: widget.playingPath == clip.filePath,
+                            onTogglePlay: () =>
+                                widget.onTogglePlayPath(clip.filePath),
+                            onTap: () {
+                              setState(() {
+                                if (selected) {
+                                  _selectedPaths.remove(clip.filePath);
+                                } else {
+                                  _selectedPaths.add(clip.filePath);
+                                }
+                              });
+                            },
+                            leadingPrefix: Checkbox(
+                              value: selected,
+                              activeColor: palette.primary,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              onChanged: (_) {
+                                setState(() {
+                                  if (selected) {
+                                    _selectedPaths.remove(clip.filePath);
+                                  } else {
+                                    _selectedPaths.add(clip.filePath);
+                                  }
+                                });
+                              },
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  onPressed: () => _handleRename(clip),
+                                  tooltip: s.rename,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 38,
+                                    minHeight: 38,
+                                  ),
+                                  icon: Icon(
+                                    Icons.edit_outlined,
+                                    size: 19,
+                                    color: palette.primaryInk,
+                                  ),
+                                ),
+                                IconButton(
+                                  onPressed: () => widget.onSetRingtone(clip),
+                                  tooltip: s.setAsRingtoneBtn,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 38,
+                                    minHeight: 38,
+                                  ),
+                                  icon: Icon(
+                                    Icons.notifications_active_outlined,
+                                    size: 19,
+                                    color: palette.muted,
+                                  ),
+                                ),
+                                IconButton(
+                                  onPressed: () => _handleDelete(clip),
+                                  tooltip: s.delete,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 38,
+                                    minHeight: 38,
+                                  ),
+                                  icon: Icon(
+                                    Icons.delete_outline_rounded,
+                                    size: 19,
+                                    color: palette.secondaryInk,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+        ),
+
+        // Sticky Join Selected bar when 2+ clips selected
+        if (_selectedPaths.length >= 2)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 86),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: palette.secondary,
                 ),
-      bottomNavigationBar: _selectedPaths.length >= 2
-          ? SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: FilledButton.icon(
-                  onPressed: () {
-                    final selectedClips = _clips
-                        .where((c) => _selectedPaths.contains(c.filePath))
-                        .toList();
-                    widget.onSendToJoin(selectedClips);
-                  },
-                  icon: const Icon(Icons.layers_rounded),
-                  label: Text(
-                    hi
-                        ? 'चुनी क्लिप्स जोड़ें (${_selectedPaths.length})'
-                        : 'Join Selected (${_selectedPaths.length})',
-                  ),
-                ),
+                onPressed: () {
+                  final picked = widget.clips
+                      .where((c) => _selectedPaths.contains(c.filePath))
+                      .toList();
+                  widget.onSendToJoin(picked);
+                },
+                icon: const Icon(Icons.layers_rounded),
+                label: Text('${s.joinSelected} (${_selectedPaths.length})'),
               ),
-            )
-          : null,
+            ),
+          ),
+      ],
     );
   }
 }

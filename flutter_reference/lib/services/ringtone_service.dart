@@ -2,6 +2,16 @@ import 'package:flutter/services.dart';
 
 enum RingtoneTargetType { phone, notification, alarm, contact }
 
+class PickedContact {
+  final String displayName;
+  final String lookupUri;
+
+  const PickedContact({
+    required this.displayName,
+    required this.lookupUri,
+  });
+}
+
 class RingtoneBridgeException implements Exception {
   final String code;
   final String message;
@@ -22,6 +32,8 @@ class RingtoneService {
       return result ?? false;
     } on PlatformException {
       return false;
+    } on MissingPluginException {
+      return false;
     }
   }
 
@@ -34,6 +46,27 @@ class RingtoneService {
         e.code,
         e.message ?? 'Could not open Android system settings.',
       );
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<PickedContact?> pickContact() async {
+    try {
+      final result =
+          await _channel.invokeMapMethod<String, dynamic>('pickContact');
+      if (result == null) return null;
+      final uri = result['lookupUri'] as String?;
+      if (uri == null || uri.isEmpty) return null;
+      final name = (result['displayName'] as String?) ?? 'Contact';
+      return PickedContact(displayName: name, lookupUri: uri);
+    } on PlatformException catch (e) {
+      throw RingtoneBridgeException(
+        e.code,
+        e.message ?? 'Could not pick a contact.',
+      );
+    } on MissingPluginException {
+      return null;
     }
   }
 

@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
+import '../../i18n/app_strings.dart';
 import '../../services/permission_service.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/app_top_header.dart';
+import '../../widgets/dialogs.dart';
 
 class PermissionScreen extends StatefulWidget {
   final bool isHindi;
@@ -20,7 +24,20 @@ class _PermissionScreenState extends State<PermissionScreen> {
   AudioPermissionState _state = AudioPermissionState.unknown;
   bool _busy = false;
 
+  @override
+  void initState() {
+    super.initState();
+    _checkCurrent();
+  }
+
+  Future<void> _checkCurrent() async {
+    final current = await _permissionService.checkStatus();
+    if (!mounted) return;
+    setState(() => _state = current);
+  }
+
   Future<void> _handleAllow() async {
+    final s = AppStrings(widget.isHindi);
     setState(() => _busy = true);
     final result = await _permissionService.requestAudioPermission();
     if (!mounted) return;
@@ -30,7 +47,10 @@ class _PermissionScreenState extends State<PermissionScreen> {
     });
 
     if (result == AudioPermissionState.granted) {
+      showAppToast(context, s.permissionGrantedTitle);
       widget.onGranted();
+    } else {
+      showAppToast(context, s.permissionDeniedTitle, isError: true);
     }
   }
 
@@ -40,90 +60,165 @@ class _PermissionScreenState extends State<PermissionScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final hi = widget.isHindi;
+    final s = AppStrings(widget.isHindi);
+    final palette = AppPalette.of(context);
     final denied = _state == AudioPermissionState.denied ||
         _state == AudioPermissionState.permanentlyDenied;
+    final granted = _state == AudioPermissionState.granted;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'ऐप निर्माता: साहिल कुर्रे',
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+      body: Column(
+        children: [
+          AppTopHeader(title: s.permissionScreenTitle),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(28),
+                  ),
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 68,
+                        height: 68,
+                        decoration: BoxDecoration(
+                          color: denied
+                              ? palette.iconBgPink
+                              : palette.iconBgPurple,
+                          borderRadius: BorderRadius.circular(22),
+                        ),
+                        child: Icon(
+                          granted
+                              ? Icons.verified_user_rounded
+                              : denied
+                                  ? Icons.warning_amber_rounded
+                                  : Icons.folder_open_rounded,
+                          size: 36,
+                          color: denied
+                              ? palette.secondaryInk
+                              : palette.primaryInk,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        granted
+                            ? s.permissionGrantedTitle
+                            : denied
+                                ? s.permissionDeniedTitle
+                                : s.permissionHeading,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: palette.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        s.permissionDesc,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          color: palette.muted,
+                          height: 1.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: palette.cardPurple,
+                    borderRadius: BorderRadius.circular(22),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        s.permissionAndroid13Title,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: palette.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'READ_MEDIA_AUDIO',
+                        style: TextStyle(fontSize: 12.5, color: palette.muted),
+                      ),
+                      const SizedBox(height: 12),
+                      Divider(color: palette.divider, height: 1),
+                      const SizedBox(height: 12),
+                      Text(
+                        s.permissionOlderTitle,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: palette.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'READ_EXTERNAL_STORAGE',
+                        style: TextStyle(fontSize: 12.5, color: palette.muted),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  s.safeFolderNotice,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: palette.muted,
+                    height: 1.4,
+                  ),
+                ),
+              ],
             ),
-            Text(
-              hi ? 'ऑडियो स्टोरेज परमिशन' : 'Audio Storage Permission',
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-            ),
-          ],
-        ),
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Card(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  children: [
-                    Icon(
-                      denied ? Icons.warning_amber_rounded : Icons.folder_open_rounded,
-                      size: 48,
-                      color: denied ? const Color(0xFFE05697) : const Color(0xFF8B5FD6),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (granted)
+                    FilledButton.icon(
+                      onPressed: widget.onGranted,
+                      icon: const Icon(Icons.library_music_rounded),
+                      label: Text(s.continueToAudioBtn),
+                    )
+                  else ...[
+                    FilledButton.icon(
+                      onPressed: _busy ? null : _handleAllow,
+                      icon: const Icon(Icons.verified_user_outlined),
+                      label: Text(
+                        denied ? s.permissionRetryBtn : s.allowPermissionBtn,
+                      ),
                     ),
-                    const SizedBox(height: 16),
-                    Text(
-                      denied
-                          ? (hi ? 'परमिशन अस्वीकार की गई' : 'Permission Denied')
-                          : (hi
-                              ? 'डिवाइस ऑडियो पढ़ने की अनुमति दें'
-                              : 'Allow Device Audio Access'),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      hi
-                          ? 'Android 13+ पर READ_MEDIA_AUDIO और पुराने Android पर READ_EXTERNAL_STORAGE की आवश्यकता होती है। यह ऐप 100% ऑफ़लाइन है और आपकी मूल फ़ाइल सुरक्षित रहती है।'
-                          : 'Uses READ_MEDIA_AUDIO on Android 13+ and READ_EXTERNAL_STORAGE on older versions. 100% offline; original files are never modified.',
-                      textAlign: TextAlign.center,
-                    ),
+                    if (denied) ...[
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        onPressed: _openSettings,
+                        icon: const Icon(Icons.settings_outlined),
+                        label: Text(s.openSettingsBtn),
+                      ),
+                    ],
                   ],
-                ),
+                ],
               ),
             ),
-            const SizedBox(height: 16),
-            const Text(
-              'Save folder: Music/AudioCutter/MyCuts',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12),
-            ),
-            const Spacer(),
-            if (_state == AudioPermissionState.permanentlyDenied)
-              FilledButton.icon(
-                onPressed: _openSettings,
-                icon: const Icon(Icons.settings),
-                label: Text(hi ? 'सेटिंग्स खोलें' : 'Open App Settings'),
-              )
-            else
-              FilledButton.icon(
-                onPressed: _busy ? null : _handleAllow,
-                icon: const Icon(Icons.verified_user_outlined),
-                label: Text(
-                  denied
-                      ? (hi ? 'फिर से कोशिश करें' : 'Try Again')
-                      : (hi ? 'परमिशन दें' : 'Allow Permission'),
-                ),
-              ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
