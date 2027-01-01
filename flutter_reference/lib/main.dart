@@ -348,6 +348,41 @@ class _AppNavigationShellState extends State<AppNavigationShell>
     await _loadSavedCuts();
   }
 
+  Future<void> _handleRenameClip(SavedCutClip clip, String newName) async {
+    final s = AppStrings(widget.prefs.isHindi);
+    try {
+      await _cutsRepo.renameClip(clip, newName);
+      await _loadSavedCuts();
+      if (!mounted) return;
+      showAppToast(context, s.renameSuccess);
+    } catch (_) {
+      if (!mounted) return;
+      showAppToast(
+        context,
+        s.hi ? 'नाम बदलने में त्रुटि आई।' : 'Failed to rename clip.',
+        isError: true,
+      );
+    }
+  }
+
+  Future<void> _handleDeleteClip(SavedCutClip clip) async {
+    final s = AppStrings(widget.prefs.isHindi);
+    try {
+      await _stopPlayback();
+      await _cutsRepo.deleteClip(clip);
+      await _loadSavedCuts();
+      if (!mounted) return;
+      showAppToast(context, s.deleteSuccess);
+    } catch (_) {
+      if (!mounted) return;
+      showAppToast(
+        context,
+        s.hi ? 'क्लिप हटाने में त्रुटि आई।' : 'Failed to delete clip.',
+        isError: true,
+      );
+    }
+  }
+
   List<DeviceAudioTrack> get _recentTracks {
     if (_deviceTracks.isEmpty) return const [];
     final map = {for (final t in _deviceTracks) t.filePath: t};
@@ -415,37 +450,8 @@ class _AppNavigationShellState extends State<AppNavigationShell>
         playingPath: _playingPath,
         onRefresh: _loadSavedCuts,
         onTogglePlayPath: _togglePlayPath,
-        onRenameClip: (clip, newName) async {
-          try {
-            await _cutsRepo.renameClip(clip, newName);
-            await _loadSavedCuts();
-            if (mounted) showAppToast(context, s.renameSuccess);
-          } catch (_) {
-            if (mounted) {
-              showAppToast(
-                context,
-                s.hi ? 'नाम बदलने में त्रुटि आई।' : 'Failed to rename clip.',
-                isError: true,
-              );
-            }
-          }
-        },
-        onDeleteClip: (clip) async {
-          try {
-            await _stopPlayback();
-            await _cutsRepo.deleteClip(clip);
-            await _loadSavedCuts();
-            if (mounted) showAppToast(context, s.deleteSuccess);
-          } catch (_) {
-            if (mounted) {
-              showAppToast(
-                context,
-                s.hi ? 'क्लिप हटाने में त्रुटि आई।' : 'Failed to delete clip.',
-                isError: true,
-              );
-            }
-          }
-        },
+        onRenameClip: _handleRenameClip,
+        onDeleteClip: _handleDeleteClip,
         onSendToJoin: (selectedClips) {
           setState(() {
             _joinQueue = List<SavedCutClip>.from(selectedClips);

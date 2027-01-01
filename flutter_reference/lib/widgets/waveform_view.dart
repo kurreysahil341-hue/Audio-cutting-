@@ -283,7 +283,8 @@ class _WaveformViewState extends State<WaveformView> {
     required Color color,
     required Color iconColor,
   }) {
-    final left = (x - 16).clamp(0.0, max(0.0, trackWidth - 32));
+    final double left =
+        (x - 16).clamp(0.0, max(0.0, trackWidth - 32)).toDouble();
     return Positioned(
       left: left,
       top: 0,

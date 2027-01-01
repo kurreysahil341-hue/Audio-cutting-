@@ -267,9 +267,8 @@ class _JoinCutsScreenState extends State<JoinCutsScreen> {
               : ReorderableListView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
                   itemCount: clips.length,
-                  onReorder: (oldIndex, newIndex) {
+                  onReorderItem: (oldIndex, newIndex) {
                     final next = List<SavedCutClip>.from(clips);
-                    if (newIndex > oldIndex) newIndex -= 1;
                     final moved = next.removeAt(oldIndex);
                     next.insert(newIndex, moved);
                     widget.onClipsChanged(next);
